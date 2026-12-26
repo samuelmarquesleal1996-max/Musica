@@ -2047,7 +2047,7 @@ const stop = () => { clearInterval(timer); clearInterval(cdT); clearInterval(clo
 function leave() {
   stop();
   if (code) api(host ? code : code + "/players/" + me, "DELETE").catch(() => {});
-  code = ""; shown = ""; box.classList.add("hidden"); box.replaceChildren();
+  busy = false; code = ""; shown = ""; box.classList.add("hidden"); box.replaceChildren();
   $("menuScreen").classList.remove("hidden"); startMenuMusic();
 }
 const exit = () => el("button", "← Sair da sala", leave, "back-btn");
@@ -2087,6 +2087,25 @@ function home(msg) {
   screen(...head("Modo online", "Cada um no seu celular", msg || "Crie uma sala e passe o código, ou entre na sala de alguém."), nameRow,
     el("div", "Entrar em uma sala", null, "divider"), joinRow, el("button", "Entrar na sala", () => enter(false), "primary"),
     el("div", "Ou criar uma nova", null, "divider"), cat, dif, rounds, el("button", "Criar sala", () => enter(true), "primary"), exit());
+}
+const changeBtn = () => el("button", "♫ Escolher outro estilo", config, "back-btn");
+async function config() {
+  if (busy) return; busy = true;
+  try { await api(code, "PATCH", {phase: "lobby"}); }
+  catch { busy = false; return; }
+  clearInterval(cdT); clearInterval(clockT); clearTimeout(stopT); clearTimeout(limitT); player.pause();
+  const cat = choose(CATEGORIES, "chips", ([, t]) => el("button", t));
+  const dif = choose([["easy","5s","Fácil",""],["hard","2s","Difícil"," hard"],["insane","1s","Insano"," insane"]], "difs", ([, time, label, extra]) => {
+    const b = el("button", "", null, "diff-card" + extra); b.append(el("div", time, null, "diff-time"), el("b", label)); return b; });
+  const rounds = choose([["10","10"],["15","15"],["20","20"]], "chips", ([, t]) => el("button", t + " músicas"));
+  const select = (wrap, list, v) => wrap.children[list.findIndex(i => i[0] === v)]?.click();
+  select(cat, CATEGORIES, state.category); select(dif, [["easy"],["hard"],["insane"]], state.difficulty); select(rounds, [["10"],["15"],["20"]], String(room.total || 10));
+  const save = async () => {
+    state.category = cat.value; state.difficulty = dif.value;
+    try { await api(code, "PATCH", {total: rounds.value}); } catch { return; }
+    room.total = rounds.value; busy = false; shown = "";
+  };
+  screen(...head("Mesma sala • " + code, "Escolha o próximo estilo"), cat, dif, rounds, el("button", "Confirmar", save, "primary"), exit());
 }
 async function nextRound(n) {
   for (let i = 0; i < 6; i++) {
@@ -2148,7 +2167,7 @@ function play() {
     }).catch(() => { go.style.display = "block"; status.textContent = "Toque para ouvir"; go.disabled = false; });
   };
   const ask = q.type === "film" ? askShow(q.genre) : q.type === "song" ? "Qual é a música?" : "Quem canta?";
-  screen(...head("Música " + room.round + " de " + (room.total || 10) + " • Sala " + code, ask), stage, make("options", ...buttons), Object.assign(el("p", "", null, "lead"), {id: "onWho"}), exit());
+  screen(...head("Música " + room.round + " de " + (room.total || 10) + " • Sala " + code, ask), stage, make("options", ...buttons), Object.assign(el("p", "", null, "lead"), {id: "onWho"}), ...(host ? [changeBtn()] : []), exit());
   player.src = q.url; player.load();
   let n = 3; status.textContent = "Prepare-se... " + n;
   clearInterval(cdT); cdT = setInterval(() => { if (--n) status.textContent = "Prepare-se... " + n; else { clearInterval(cdT); begin(); } }, 1000);
@@ -2183,10 +2202,10 @@ async function tick() {
     check.type = "checkbox"; check.checked = !muted; check.onchange = () => muted = !check.checked; sound.prepend(check);
     const code4 = el("div", code, null, "codebox");
     screen(...head("Sala criada", "Código da sala"), code4, ranking(), sound,
-      host ? el("button", "Começar partida", start, "primary") : el("p", "Esperando quem criou a sala começar...", null, "lead"), exit());
+      host ? make("", el("button", "Começar partida", start, "primary"), changeBtn()) : el("p", "Esperando quem criou a sala começar...", null, "lead"), exit());
   } else {
     screen(...head(room.phase === "end" ? "Placar final" : "Resposta certa", room.phase === "end" ? "Fim de jogo!" : room.q.correct), ranking(),
-      ...(room.phase === "end" && host ? [el("button", "Jogar de novo", start, "primary")] : []), exit());
+      ...(room.phase === "end" && host ? [el("button", "Jogar de novo", start, "primary"), changeBtn()] : []), exit());
   }
 }
 const open = el("button", "🌐 Jogar online — cada um no seu celular", () => {
